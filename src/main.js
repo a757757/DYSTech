@@ -19,36 +19,18 @@ let heading = null;
 let selectedLabel = null;
 let currentPosition = null;
 let detections = [];
+let gpsWatchId = null;
 
 const ALLOWED_OBJECTS = new Set([
-  "bottle",
-  "cup",
-  "chair",
-  "couch",
-  "potted plant",
-  "bed",
-  "dining table",
-  "tv",
-  "laptop",
-  "mouse",
-  "remote",
-  "keyboard",
-  "cell phone",
-  "book",
-  "clock",
-  "vase",
-  "scissors",
-  "teddy bear",
-  "hair drier",
-  "toothbrush",
-  "umbrella",
-  "handbag",
-  "backpack",
-  "suitcase",
-  "sports ball"
+  "bottle", "cup", "chair", "couch", "potted plant",
+  "bed", "dining table", "tv", "laptop", "mouse",
+  "remote", "keyboard", "cell phone", "book", "clock",
+  "vase", "scissors", "teddy bear", "hair drier",
+  "toothbrush", "umbrella", "handbag", "backpack",
+  "suitcase", "sports ball"
 ]);
 
-// MAP: displays only the phone's own GPS location.
+// MAP
 const map = L.map("map", {
   zoomControl: true
 }).setView([25.2854, 51.531], 13);
@@ -58,11 +40,30 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
 
+// Custom phone marker: avoids missing default Leaflet images.
+const phoneIcon = L.divIcon({
+  className: "phone-location-icon",
+  html: `
+    <div style="
+      width:22px;
+      height:22px;
+      background:#168cff;
+      border:4px solid white;
+      border-radius:50%;
+      box-shadow:0 0 0 7px #168cff55, 0 2px 8px #0008;
+    "></div>
+  `,
+  iconSize: [30, 30],
+  iconAnchor: [15, 15]
+});
+
 let phoneMarker = null;
 let accuracyCircle = null;
 
 function setStatus(id, message, state = "") {
   const el = $(id);
+  if (!el) return;
+
   el.textContent = message;
   el.className = `status ${state}`;
 }
@@ -160,7 +161,6 @@ async function detectLoop() {
 
       if (!running) return;
 
-      // Display only the permitted ordinary-object categories.
       detections = predictions.filter(item =>
         ALLOWED_OBJECTS.has(item.class)
       );
@@ -249,7 +249,7 @@ function selectObject(name) {
 
   $("selectedName").textContent = name;
   $("selectedInfo").textContent =
-    "Selected category. Highlighting matching detections in the live camera.";
+    "Selected in camera view. Its camera-relative position is not a GPS location.";
 
   drawDetections();
   renderObjects();
@@ -265,8 +265,7 @@ $("clearSelection").addEventListener("click", () => {
   renderObjects();
 });
 
-// Tap on camera to select the nearest recognised box.
-// This selects its category, not a persistent moving-object identity.
+// CAMERA TAP SELECTION
 canvas.addEventListener("click", event => {
   const rect = canvas.getBoundingClientRect();
 
@@ -283,14 +282,20 @@ canvas.addEventListener("click", event => {
   if (hit) selectObject(hit.class);
 });
 
-// GPS: YOUR PHONE ONLY
+// GPS: PHONE LOCATION
 function startGPS() {
   if (!navigator.geolocation) {
     setStatus("gpsStatus", "GPS UNSUPPORTED", "bad");
     return;
   }
 
-  navigator.geolocation.watchPosition(position => {
+  setStatus("gpsStatus", "REQUESTING GPS...");
+
+  if (gpsWatchId !== null) {
+    navigator.geolocation.clearWatch(gpsWatchId);
+  }
+
+  gpsWatchId = navigator.geolocation.watchPosition(position => {
     const lat = position.coords.latitude;
     const lon = position.coords.longitude;
     const accuracy = position.coords.accuracy;
@@ -300,12 +305,20 @@ function startGPS() {
     $("latitude").textContent = lat.toFixed(6);
     $("longitude").textContent = lon.toFixed(6);
 
-    setStatus("gpsStatus", "GPS ACTIVE", "good");
+    setStatus(
+      "gpsStatus",
+      `GPS ACTIVE · ±${Math.round(accuracy)} m`,
+      "good"
+    );
 
     if (!phoneMarker) {
-      phoneMarker = L.marker([lat, lon])
+      phoneMarker = L.marker([lat, lon], {
+        icon: phoneIcon,
+        zIndexOffset: 1000
+      })
         .addTo(map)
-        .bindPopup("Your phone");
+        .bindPopup("Your phone location");
+      
       map.setView([lat, lon], 17);
     } else {
       phoneMarker.setLatLng([lat, lon]);
@@ -314,8 +327,10 @@ function startGPS() {
     if (!accuracyCircle) {
       accuracyCircle = L.circle([lat, lon], {
         radius: accuracy,
-        color: "#16b8ff",
-        fillOpacity: 0.08
+        color: "#168cff",
+        weight: 2,
+        fillColor: "#168cff",
+        fillOpacity: 0.12
       }).addTo(map);
     } else {
       accuracyCircle.setLatLng([lat, lon]);
@@ -323,12 +338,27 @@ function startGPS() {
     }
 
   }, error => {
-    setStatus("gpsStatus", "GPS ERROR", "bad");
-    $("latitude").textContent = error.message;
+    console.error("GPS error:", error);
+
+    const messages = {
+      1: "GPS PERMISSION DENIED",
+      2: "GPS POSITION UNAVAILABLE",
+      3: "GPS REQUEST TIMED OUT"
+    };
+
+    setStatus(
+      "gpsStatus",
+      messages[error.code] || "GPS ERROR",
+      "bad"
+    );
+
+    $("latitude").textContent = "Unavailable";
+    $("longitude").textContent = "Unavailable";
+
   }, {
     enableHighAccuracy: true,
     maximumAge: 1000,
-    timeout: 15000
+    timeout: 20000
   });
 }
 
@@ -382,11 +412,25 @@ $("locateButton").addEventListener("click", () => {
       currentPosition.lat,
       currentPosition.lon
     ], 18);
+
+    phoneMarker?.openPopup();
+  } else {
+    startGPS();
+    alert("Waiting for your phone's GPS location. Please allow location access.");
   }
 });
 
-// Start phone GPS after permission is granted.
+// START GPS
 startGPS();
+
+// FIX MAP RESIZING
+window.addEventListener("load", () => {
+  setTimeout(() => map.invalidateSize(), 300);
+});
+
+window.addEventListener("resize", () => {
+  map.invalidateSize();
+});
 
 // PWA SERVICE WORKER
 if ("serviceWorker" in navigator) {
@@ -396,11 +440,15 @@ if ("serviceWorker" in navigator) {
   });
 }
 
-// Clean up when leaving the page.
+// CLEANUP
 window.addEventListener("pagehide", () => {
   running = false;
 
   if (stream) {
     stream.getTracks().forEach(track => track.stop());
+  }
+
+  if (gpsWatchId !== null) {
+    navigator.geolocation.clearWatch(gpsWatchId);
   }
 });
