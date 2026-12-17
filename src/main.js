@@ -40,7 +40,7 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
 
-// Custom phone marker: avoids missing default Leaflet images.
+// PHONE MARKER
 const phoneIcon = L.divIcon({
   className: "phone-location-icon",
   html: `
@@ -67,6 +67,36 @@ function setStatus(id, message, state = "") {
   el.textContent = message;
   el.className = `status ${state}`;
 }
+
+// GPS ENABLE BUTTON
+const enableGPSButton = document.createElement("button");
+
+enableGPSButton.textContent = "Enable GPS";
+enableGPSButton.type = "button";
+
+enableGPSButton.style.cssText = `
+  display:block;
+  margin:10px 0;
+  padding:12px 20px;
+  background:#168cff;
+  color:white;
+  border:0;
+  border-radius:9px;
+  font-size:16px;
+  font-weight:bold;
+  cursor:pointer;
+  width:100%;
+`;
+
+const gpsStatusElement = $("gpsStatus");
+
+if (gpsStatusElement) {
+  gpsStatusElement.insertAdjacentElement("afterend", enableGPSButton);
+}
+
+enableGPSButton.addEventListener("click", () => {
+  requestGPS(true);
+});
 
 // CAMERA
 async function startCamera() {
@@ -282,84 +312,136 @@ canvas.addEventListener("click", event => {
   if (hit) selectObject(hit.class);
 });
 
-// GPS: PHONE LOCATION
-function startGPS() {
+// GPS POSITION UPDATE
+function updateGPS(position) {
+  const lat = position.coords.latitude;
+  const lon = position.coords.longitude;
+  const accuracy = position.coords.accuracy;
+
+  currentPosition = { lat, lon };
+
+  $("latitude").textContent = lat.toFixed(6);
+  $("longitude").textContent = lon.toFixed(6);
+
+  setStatus(
+    "gpsStatus",
+    `GPS ACTIVE · ±${Math.round(accuracy)} m`,
+    "good"
+  );
+
+  enableGPSButton.textContent = "GPS Enabled";
+  enableGPSButton.style.background = "#168a52";
+
+  if (!phoneMarker) {
+    phoneMarker = L.marker([lat, lon], {
+      icon: phoneIcon,
+      zIndexOffset: 1000
+    })
+      .addTo(map)
+      .bindPopup("Your phone location");
+
+    map.setView([lat, lon], 17);
+  } else {
+    phoneMarker.setLatLng([lat, lon]);
+  }
+
+  if (!accuracyCircle) {
+    accuracyCircle = L.circle([lat, lon], {
+      radius: accuracy,
+      color: "#168cff",
+      weight: 2,
+      fillColor: "#168cff",
+      fillOpacity: 0.12
+    }).addTo(map);
+  } else {
+    accuracyCircle.setLatLng([lat, lon]);
+    accuracyCircle.setRadius(accuracy);
+  }
+}
+
+// GPS ERROR
+function gpsError(error) {
+  console.error("GPS error:", error);
+
+  const messages = {
+    1: "GPS PERMISSION DENIED — CHECK SAFARI SETTINGS",
+    2: "GPS POSITION UNAVAILABLE",
+    3: "GPS REQUEST TIMED OUT — TRY AGAIN"
+  };
+
+  setStatus(
+    "gpsStatus",
+    messages[error.code] || "GPS ERROR",
+    "bad"
+  );
+
+  $("latitude").textContent = "Unavailable";
+  $("longitude").textContent = "Unavailable";
+
+  enableGPSButton.textContent = "Try GPS Again";
+  enableGPSButton.style.background = "#168cff";
+}
+
+// START CONTINUOUS GPS
+function startGPSWatch() {
+  if (gpsWatchId !== null) {
+    navigator.geolocation.clearWatch(gpsWatchId);
+  }
+
+  gpsWatchId = navigator.geolocation.watchPosition(
+    updateGPS,
+    gpsError,
+    {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 30000
+    }
+  );
+}
+
+// REQUEST GPS PERMISSION
+function requestGPS(fromButton = false) {
+  if (!window.isSecureContext) {
+    setStatus(
+      "gpsStatus",
+      "GPS REQUIRES A SECURE HTTPS CONNECTION",
+      "bad"
+    );
+    return;
+  }
+
   if (!navigator.geolocation) {
     setStatus("gpsStatus", "GPS UNSUPPORTED", "bad");
     return;
   }
 
-  setStatus("gpsStatus", "REQUESTING GPS...");
+  setStatus("gpsStatus", "REQUESTING PHONE LOCATION...");
 
-  if (gpsWatchId !== null) {
-    navigator.geolocation.clearWatch(gpsWatchId);
-  }
+  enableGPSButton.textContent = "Requesting GPS...";
+  enableGPSButton.disabled = true;
 
-  gpsWatchId = navigator.geolocation.watchPosition(position => {
-    const lat = position.coords.latitude;
-    const lon = position.coords.longitude;
-    const accuracy = position.coords.accuracy;
+  // A direct location request can trigger Safari's permission prompt.
+  navigator.geolocation.getCurrentPosition(
+    position => {
+      updateGPS(position);
+      startGPSWatch();
+      enableGPSButton.disabled = false;
+    },
+    error => {
+      gpsError(error);
+      enableGPSButton.disabled = false;
 
-    currentPosition = { lat, lon };
-
-    $("latitude").textContent = lat.toFixed(6);
-    $("longitude").textContent = lon.toFixed(6);
-
-    setStatus(
-      "gpsStatus",
-      `GPS ACTIVE · ±${Math.round(accuracy)} m`,
-      "good"
-    );
-
-    if (!phoneMarker) {
-      phoneMarker = L.marker([lat, lon], {
-        icon: phoneIcon,
-        zIndexOffset: 1000
-      })
-        .addTo(map)
-        .bindPopup("Your phone location");
-      
-      map.setView([lat, lon], 17);
-    } else {
-      phoneMarker.setLatLng([lat, lon]);
+      // Keep trying to obtain updates after a timeout.
+      if (error.code === 3) {
+        startGPSWatch();
+      }
+    },
+    {
+      enableHighAccuracy: true,
+      maximumAge: 0,
+      timeout: 30000
     }
-
-    if (!accuracyCircle) {
-      accuracyCircle = L.circle([lat, lon], {
-        radius: accuracy,
-        color: "#168cff",
-        weight: 2,
-        fillColor: "#168cff",
-        fillOpacity: 0.12
-      }).addTo(map);
-    } else {
-      accuracyCircle.setLatLng([lat, lon]);
-      accuracyCircle.setRadius(accuracy);
-    }
-
-  }, error => {
-    console.error("GPS error:", error);
-
-    const messages = {
-      1: "GPS PERMISSION DENIED",
-      2: "GPS POSITION UNAVAILABLE",
-      3: "GPS REQUEST TIMED OUT"
-    };
-
-    setStatus(
-      "gpsStatus",
-      messages[error.code] || "GPS ERROR",
-      "bad"
-    );
-
-    $("latitude").textContent = "Unavailable";
-    $("longitude").textContent = "Unavailable";
-
-  }, {
-    enableHighAccuracy: true,
-    maximumAge: 1000,
-    timeout: 20000
-  });
+  );
 }
 
 // COMPASS
@@ -415,13 +497,12 @@ $("locateButton").addEventListener("click", () => {
 
     phoneMarker?.openPopup();
   } else {
-    startGPS();
-    alert("Waiting for your phone's GPS location. Please allow location access.");
+    requestGPS(true);
   }
 });
 
-// START GPS
-startGPS();
+// REQUEST GPS WHEN APP OPENS
+requestGPS(false);
 
 // FIX MAP RESIZING
 window.addEventListener("load", () => {
