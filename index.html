@@ -1,0 +1,134 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080d16">
+  <meta name="description" content="DYSTech live camera recognition and mapping.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <title>DYSTech</title>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">D</div>
+        <div>
+          <h1>DYSTech</h1>
+          <span>LIVE RECOGNITION SYSTEM</span>
+        </div>
+      </div>
+      <div class="live-indicator">
+        <span class="live-dot"></span>
+        LIVE
+      </div>
+    </header>
+
+    <main>
+      <section class="camera-section">
+        <div class="section-heading">
+          <div>
+            <h2>Camera detection</h2>
+            <p>Live visual recognition</p>
+          </div>
+          <span id="modelStatus" class="status">MODEL OFFLINE</span>
+        </div>
+
+        <div class="camera-stage" id="cameraStage">
+          <video id="camera" autoplay playsinline muted></video>
+          <canvas id="overlay"></canvas>
+
+          <div id="cameraPlaceholder" class="placeholder">
+            <div class="camera-symbol">◎</div>
+            <h3>Camera not started</h3>
+            <p>Start your camera to begin recognition.</p>
+          </div>
+        </div>
+
+        <button id="startButton" class="primary-button">
+          Start camera and AI
+        </button>
+
+        <div class="camera-controls">
+          <button id="stopButton" class="secondary-button" disabled>
+            Stop camera
+          </button>
+          <button id="compassButton" class="secondary-button">
+            Enable compass
+          </button>
+        </div>
+
+        <div class="sensor-grid">
+          <div class="sensor-card">
+            <span>COMPASS</span>
+            <strong id="heading">--°</strong>
+          </div>
+          <div class="sensor-card">
+            <span>DETECTED OBJECTS</span>
+            <strong id="objectCount">0</strong>
+          </div>
+          <div class="sensor-card">
+            <span>AI MODEL</span>
+            <strong id="aiStatus">Waiting</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="selection-section">
+        <div class="section-heading">
+          <div>
+            <h2>Object selection</h2>
+            <p>Tap an available detection to inspect its category.</p>
+          </div>
+        </div>
+
+        <div id="objectList" class="object-list">
+          <div class="empty-state">No objects detected yet.</div>
+        </div>
+
+        <div id="selectedObject" class="selected-card">
+          <span class="selected-label">SELECTED OBJECT</span>
+          <strong id="selectedName">Nothing selected</strong>
+          <p id="selectedInfo">Select a recognised object from the camera.</p>
+          <button id="clearSelection" class="text-button">Clear selection</button>
+        </div>
+      </section>
+
+      <section class="map-section">
+        <div class="section-heading">
+          <div>
+            <h2>Live geographical map</h2>
+            <p>Your phone's position</p>
+          </div>
+          <span id="gpsStatus" class="status">GPS WAITING</span>
+        </div>
+
+        <div id="map"></div>
+
+        <div class="coordinates">
+          <div>
+            <span>LATITUDE</span>
+            <strong id="latitude">Waiting for GPS</strong>
+          </div>
+          <div>
+            <span>LONGITUDE</span>
+            <strong id="longitude">Waiting for GPS</strong>
+          </div>
+        </div>
+
+        <button id="locateButton" class="secondary-button full-button">
+          Locate my phone
+        </button>
+      </section>
+    </main>
+
+    <footer>
+      DYSTech · Live-only processing · No detection history
+    </footer>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
